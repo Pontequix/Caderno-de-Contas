@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Caderno de Contas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --ink:#14201C;
+    --ink-2:#1E2E27;
+    --paper:#F3EFE4;
+    --paper-2:#E9E3D2;
+    --line: rgba(20,32,28,0.12);
+    --line-paper: rgba(20,32,28,0.14);
+    --gold:#C69A3D;
+    --gold-dark:#8A6A22;
+    --teal:#2E7D63;
+    --teal-dark:#1E5744;
+    --coral:#C9573F;
+    --coral-dark:#8F3A28;
+    --text-light:#F3EFE4;
+    --text-muted-light: rgba(243,239,228,0.6);
+    --text-dark:#1B2018;
+    --text-muted-dark: rgba(27,32,24,0.58);
+    --radius: 10px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Inter', sans-serif;
+    background: var(--ink);
+    color: var(--text-light);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,h2,h3{ font-family:'Fraunces', serif; font-weight:600; margin:0; }
+  .mono{ font-family:'IBM Plex Mono', monospace; }
+  .wrap{ max-width: 980px; margin: 0 auto; padding: 28px 20px 80px; }
+
+  /* Header / spine */
+  .spine{
+    display:flex; align-items:center; gap:14px; margin-bottom: 22px;
+    border-bottom: 1px solid rgba(243,239,228,0.15);
+    padding-bottom: 18px;
+  }
+  .spine .tab{ width:8px; height:36px; background: var(--gold); border-radius:2px; }
+  .spine h1{ font-size: 26px; letter-spacing:0.2px; }
+  .spine p{ margin:2px 0 0; font-size:13px; color: var(--text-muted-light); }
+
+  nav{ display:flex; gap:6px; margin-bottom:24px; }
+  nav button{
+    font-family:'Inter', sans-serif; font-size:13.5px; font-weight:500;
+    background:transparent; color: var(--text-muted-light);
+    border:1px solid rgba(243,239,228,0.18); border-radius: 999px;
+    padding:8px 16px; cursor:pointer; transition: all .15s ease;
+  }
+  nav button.active{ background: var(--paper); color: var(--text-dark); border-color: var(--paper); }
+  nav button:not(.active):hover{ color: var(--text-light); border-color: rgba(243,239,228,0.4); }
+
+  section{ display:none; }
+  section.active{ display:block; animation: fade .25s ease; }
+  @keyframes fade{ from{opacity:0; transform: translateY(4px);} to{opacity:1; transform:none;} }
+
+  /* Metric cards */
+  .cards{ display:grid; grid-template-columns: repeat(4,1fr); gap:12px; margin-bottom:26px; }
+  .card{ background: var(--ink-2); border:1px solid rgba(243,239,228,0.1); border-radius: var(--radius); padding:16px; }
+  .card .label{ font-size:12px; color: var(--text-muted-light); text-transform:uppercase; letter-spacing:0.06em; }
+  .card .val{ font-family:'IBM Plex Mono', monospace; font-size:22px; margin-top:6px; font-weight:500; }
+  .card.pos .val{ color:#7FCBAE; }
+  .card.neg .val{ color:#E08B76; }
+  .card.gold .val{ color:#E3BE72; }
+
+  .panel{ background: var(--paper); color: var(--text-dark); border-radius: var(--radius); padding:20px; margin-bottom:20px; }
+  .panel h2{ font-size:16px; color: var(--text-dark); margin-bottom:14px; }
+  .charts-grid{ display:grid; grid-template-columns: 1.1fr 1fr; gap:18px; }
+  .charts-grid-3{ grid-template-columns: repeat(3,1fr); }
+  @media (max-width: 760px){ .charts-grid{ grid-template-columns:1fr; } .cards{ grid-template-columns: repeat(2,1fr); } }
+  @media (max-width: 980px) and (min-width: 761px){ .charts-grid-3{ grid-template-columns: repeat(2,1fr); } }
+
+  /* Forms */
+  .form-grid{ display:grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap:10px; align-items:end; }
+  .form-grid .f-nome{ grid-column: span 2; }
+  .tipo-toggle{ display:flex; gap:8px; margin-bottom:16px; }
+  .tipo-toggle button{
+    font-family:'Inter', sans-serif; font-size:13px; font-weight:500; cursor:pointer;
+    padding:7px 14px; border-radius:999px; border:1px solid var(--line-paper);
+    background:#fff; color: var(--text-muted-dark);
+  }
+  .tipo-toggle button.active{ background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .tipo-badge{ font-size:10.5px; text-transform:uppercase; letter-spacing:0.03em; font-weight:600; padding:2px 7px; border-radius:4px; margin-left:6px; }
+  .tipo-badge.mensal{ background:#E9E3D2; color:#5A5540; }
+  .tipo-badge.divida{ background:#F3DAD2; color:#8F3A28; }
+  .field label{ display:block; font-size:11.5px; color: var(--text-muted-dark); margin-bottom:4px; text-transform:uppercase; letter-spacing:0.04em; }
+  input, select{
+    width:100%; font-family:'Inter', sans-serif; font-size:14px;
+    padding:9px 10px; border-radius:6px; border:1px solid var(--line-paper);
+    background: #fff; color: var(--text-dark);
+  }
+  input:focus, select:focus{ outline:2px solid var(--gold); outline-offset:1px; }
+  button.primary{
+    background: var(--ink); color: var(--paper); border:none; border-radius:6px;
+    padding:10px 14px; font-size:13.5px; font-weight:500; cursor:pointer; font-family:'Inter',sans-serif;
+  }
+  button.primary:hover{ background: var(--ink-2); }
+
+  /* Ledger rows */
+  .ledger{ margin-top:18px; }
+  .row{
+    display:grid; grid-template-columns: 6px 1.6fr 0.8fr 1.1fr 1fr 40px;
+    align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line-paper);
+  }
+  .row:last-child{ border-bottom:none; }
+  .tab-alta{ background: var(--coral); align-self:stretch; border-radius:2px; }
+  .tab-media{ background: var(--gold); align-self:stretch; border-radius:2px; }
+  .tab-baixa{ background: var(--teal); align-self:stretch; border-radius:2px; }
+  .row .nome{ font-weight:500; font-size:14.5px; }
+  .row .meta{ font-size:12px; color: var(--text-muted-dark); margin-top:2px; }
+  .prio-label{ font-size:11px; text-transform:uppercase; letter-spacing:0.04em; font-weight:600; }
+  .prio-alta{ color: var(--coral-dark); }
+  .prio-media{ color: var(--gold-dark); }
+  .prio-baixa{ color: var(--teal-dark); }
+  .progress-track{ height:7px; background: var(--paper-2); border-radius:99px; overflow:hidden; margin-top:4px; }
+  .progress-fill{ height:100%; background: var(--teal); border-radius:99px; }
+  .valores{ font-family:'IBM Plex Mono', monospace; font-size:13px; text-align:right; }
+  .valores .falta{ color: var(--coral-dark); font-size:11.5px; margin-top:2px; }
+  .del-btn{ background:none; border:none; color: var(--text-muted-dark); cursor:pointer; font-size:16px; padding:4px; }
+  .del-btn:hover{ color: var(--coral-dark); }
+  .empty{ font-size:13.5px; color: var(--text-muted-dark); padding:20px 0; text-align:center; }
+
+  .pay-add{ display:flex; gap:6px; margin-top:6px; }
+  .pay-add input{ width:88px; padding:5px 7px; font-size:12.5px; }
+  .pay-add button{
+    background: var(--teal); color:#fff; border:none; border-radius:6px;
+    padding:5px 10px; font-size:12.5px; font-weight:500; cursor:pointer; white-space:nowrap;
+  }
+  .pay-add button:hover{ background: var(--teal-dark); }
+  .quitar-btn{
+    background:none; border:none; color: var(--teal-dark); font-size:11px; font-weight:600;
+    cursor:pointer; padding:0; margin-top:4px; text-decoration:underline; text-underline-offset:2px;
+  }
+
+  .income-row{ display:grid; grid-template-columns: 1.4fr 1fr 1fr 40px; gap:12px; align-items:center; padding:11px 0; border-bottom:1px solid var(--line-paper); font-size:14px; }
+  .income-row:last-child{ border-bottom:none; }
+
+  .learn{ background: var(--ink-2); border-radius: var(--radius); padding:20px 22px; margin-top:28px; border:1px solid rgba(243,239,228,0.1); }
+  .learn h2{ font-size:15px; color:var(--text-light); margin-bottom:10px; }
+  .learn p, .learn li{ font-size:13.5px; line-height:1.6; color: var(--text-muted-light); }
+  .learn ul{ margin:8px 0 16px; padding-left:18px; }
+  .learn strong{ color: var(--text-light); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="spine">
+    <div class="tab"></div>
+    <div>
+      <h1>Caderno de Contas</h1>
+      <p>Seu controle de receitas, gastos e dívidas</p>
+    </div>
+  </div>
+
+  <nav>
+    <button class="tab-btn active" data-tab="dashboard">Painel</button>
+    <button class="tab-btn" data-tab="contas">Contas</button>
+    <button class="tab-btn" data-tab="receitas">Receitas</button>
+  </nav>
+
+  <section id="dashboard" class="active">
+    <div class="cards">
+      <div class="card pos"><div class="label">Receita total</div><div class="val mono" id="c-receita">R$ 0,00</div></div>
+      <div class="card"><div class="label">Gasto do mês</div><div class="val mono" id="c-gasto-mes">R$ 0,00</div></div>
+      <div class="card pos"><div class="label">Total já pago</div><div class="val mono" id="c-pago">R$ 0,00</div></div>
+      <div class="card neg"><div class="label">Total em dívidas</div><div class="val mono" id="c-divida">R$ 0,00</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="charts-grid charts-grid-3">
+        <div>
+          <h2>Receita x Gasto</h2>
+          <div style="position:relative; height:230px;">
+            <canvas id="chartReceitaGasto" role="img" aria-label="Gráfico de rosca comparando receita total e gasto total">Receita x gasto</canvas>
+          </div>
+        </div>
+        <div>
+          <h2>Dívida por prioridade</h2>
+          <div style="position:relative; height:230px;">
+            <canvas id="chartPrioridade" role="img" aria-label="Gráfico de rosca mostrando o valor em dívida por nível de prioridade">Dívida por prioridade</canvas>
+          </div>
+        </div>
+        <div>
+          <h2>Receita x Gasto x Pago por mês</h2>
+          <div style="position:relative; height:230px;">
+            <canvas id="chartMensal" role="img" aria-label="Gráfico de barras comparando receita, gasto e valor pago por mês">Receita, gasto e pago por mês</canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="contas">
+    <div class="panel">
+      <h2>Adicionar conta</h2>
+      <div class="tipo-toggle" id="tipo-toggle-form">
+        <button type="button" class="tipo-opt active" data-tipo="mensal">Conta do mês</button>
+        <button type="button" class="tipo-opt" data-tipo="divida">Dívida total</button>
+      </div>
+      <div class="form-grid">
+        <div class="field f-nome"><label>Nome da conta</label><input id="in-nome" placeholder="Ex: Cartão Nubank" /></div>
+        <div class="field"><label>Categoria</label>
+          <select id="in-categoria">
+            <option>Cartão</option><option>Boleto</option><option>Empréstimo</option><option>Assinatura</option><option>Outro</option>
+          </select>
+        </div>
+        <div class="field"><label>Prioridade</label>
+          <select id="in-prioridade"><option value="alta">Alta</option><option value="media" selected>Média</option><option value="baixa">Baixa</option></select>
+        </div>
+        <div class="field" id="f-valor-total-label"><label>Valor da fatura do mês (R$)</label><input id="in-valor-total" type="number" step="0.01" min="0" placeholder="0,00" /></div>
+        <div class="field"><label>Valor pago (R$)</label><input id="in-valor-pago" type="number" step="0.01" min="0" placeholder="0,00" /></div>
+        <div class="field"><label>Vencimento</label><input id="in-vencimento" type="date" /></div>
+      </div>
+      <div style="margin-top:12px;"><button class="primary" id="btn-add-conta">Adicionar conta</button></div>
+    </div>
+
+    <div class="panel">
+      <h2>Suas contas</h2>
+      <div class="tipo-toggle" id="tipo-toggle-filtro">
+        <button type="button" class="filtro-opt active" data-filtro="todas">Todas</button>
+        <button type="button" class="filtro-opt" data-filtro="mensal">Contas do mês</button>
+        <button type="button" class="filtro-opt" data-filtro="divida">Dívidas totais</button>
+      </div>
+      <div class="ledger" id="lista-contas"></div>
+    </div>
+  </section>
+
+  <section id="receitas">
+    <div class="panel">
+      <h2>Adicionar receita</h2>
+      <div class="form-grid">
+        <div class="field f-nome"><label>Fonte</label><input id="in-fonte" placeholder="Ex: Salário" /></div>
+        <div class="field"><label>Valor (R$)</label><input id="in-valor-receita" type="number" step="0.01" min="0" placeholder="0,00" /></div>
+        <div class="field"><label>Data</label><input id="in-mes-receita" type="date" /></div>
+      </div>
+      <div style="margin-top:12px;"><button class="primary" id="btn-add-receita">Adicionar receita</button></div>
+    </div>
+
+    <div class="panel">
+      <h2>Suas receitas</h2>
+      <div id="lista-receitas"></div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+const SUPABASE_URL = 'https://yrwrmdbaexqifzhvrdnn.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_wNvkJ3HLFfMqbd2OV3sJiw_NJmRqJbS';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let state = { expenses: [], incomes: [] };
+let chartPrioridade, chartMensal, chartReceitaGasto;
+let tipoSelecionado = 'mensal';
+let filtroAtivo = 'todas';
+const fmt = (v) => v.toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
+const uid = () => Math.random().toString(36).slice(2,9);
+
+document.querySelectorAll('#tipo-toggle-form .tipo-opt').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('#tipo-toggle-form .tipo-opt').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    tipoSelecionado = btn.dataset.tipo;
+    const label = document.querySelector('#f-valor-total-label label');
+    label.textContent = tipoSelecionado === 'divida' ? 'Valor total da dívida (R$)' : 'Valor da fatura do mês (R$)';
+  });
+});
+document.querySelectorAll('#tipo-toggle-filtro .filtro-opt').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('#tipo-toggle-filtro .filtro-opt').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    filtroAtivo = btn.dataset.filtro;
+    renderContas();
+  });
+});
+
+async function loadState(){
+  const { data: expensesRows, error: err1 } = await sb.from('expenses').select('*').order('vencimento');
+  const { data: incomesRows, error: err2 } = await sb.from('incomes').select('*').order('data');
+  if(err1 || err2){
+    console.error(err1 || err2);
+    alert('Não consegui conectar ao Supabase. Confira a URL/chave e se as tabelas foram criadas.');
+    return;
+  }
+  state.expenses = expensesRows.map(r => ({
+    id: r.id, nome: r.nome, categoria: r.categoria, prioridade: r.prioridade,
+    tipo: r.tipo, valorTotal: Number(r.valor_total), valorPago: Number(r.valor_pago),
+    vencimento: r.vencimento
+  }));
+  state.incomes = incomesRows.map(r => ({ id: r.id, fonte: r.fonte, valor: Number(r.valor), mes: r.data }));
+  render();
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+document.getElementById('btn-add-conta').addEventListener('click', async ()=>{
+  const nome = document.getElementById('in-nome').value.trim();
+  const valorTotal = parseFloat(document.getElementById('in-valor-total').value);
+  if(!nome || isNaN(valorTotal) || valorTotal <= 0){ alert('Preencha ao menos o nome e o valor total da conta.'); return; }
+  const valorPago = parseFloat(document.getElementById('in-valor-pago').value) || 0;
+  const vencimento = document.getElementById('in-vencimento').value || new Date().toISOString().slice(0,10);
+  const { error } = await sb.from('expenses').insert({
+    nome,
+    categoria: document.getElementById('in-categoria').value,
+    prioridade: document.getElementById('in-prioridade').value,
+    tipo: tipoSelecionado,
+    valor_total: valorTotal,
+    valor_pago: Math.min(valorPago, valorTotal),
+    vencimento
+  });
+  if(error){ console.error(error); alert('Erro ao salvar a conta no Supabase.'); return; }
+  ['in-nome','in-valor-total','in-valor-pago'].forEach(id=>document.getElementById(id).value='');
+  await loadState();
+});
+
+document.getElementById('btn-add-receita').addEventListener('click', async ()=>{
+  const fonte = document.getElementById('in-fonte').value.trim();
+  const valor = parseFloat(document.getElementById('in-valor-receita').value);
+  if(!fonte || isNaN(valor) || valor <= 0){ alert('Preencha a fonte e o valor da receita.'); return; }
+  const mes = document.getElementById('in-mes-receita').value || new Date().toISOString().slice(0,10);
+  const { error } = await sb.from('incomes').insert({ fonte, valor, data: mes });
+  if(error){ console.error(error); alert('Erro ao salvar a receita no Supabase.'); return; }
+  ['in-fonte','in-valor-receita'].forEach(id=>document.getElementById(id).value='');
+  await loadState();
+});
+
+async function removerConta(id){
+  const { error } = await sb.from('expenses').delete().eq('id', id);
+  if(error){ console.error(error); alert('Erro ao remover a conta.'); return; }
+  await loadState();
+}
+async function adicionarPagamento(id){
+  const input = document.getElementById('pay-'+id);
+  const valor = parseFloat(input.value);
+  if(isNaN(valor) || valor <= 0){ alert('Informe um valor válido pra registrar como pago.'); return; }
+  const conta = state.expenses.find(e=>e.id===id);
+  if(!conta) return;
+  const novoValorPago = Math.min(conta.valorTotal, conta.valorPago + valor);
+  const { error } = await sb.from('expenses').update({ valor_pago: novoValorPago }).eq('id', id);
+  if(error){ console.error(error); alert('Erro ao registrar o pagamento.'); return; }
+  await loadState();
+}
+async function marcarComoPaga(id){
+  const conta = state.expenses.find(e=>e.id===id);
+  if(!conta) return;
+  const { error } = await sb.from('expenses').update({ valor_pago: conta.valorTotal }).eq('id', id);
+  if(error){ console.error(error); alert('Erro ao marcar a conta como paga.'); return; }
+  await loadState();
+}
+async function removerReceita(id){
+  const { error } = await sb.from('incomes').delete().eq('id', id);
+  if(error){ console.error(error); alert('Erro ao remover a receita.'); return; }
+  await loadState();
+}
+
+const NOMES_MES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+function dataLabel(d){
+  if(!d) return '—';
+  const [y,mo,dia] = d.split('-');
+  return dia + ' ' + NOMES_MES[parseInt(mo,10)-1] + '/' + y.slice(2);
+}
+function mesLabel(m){
+  if(!m) return '—';
+  const [y,mo] = m.split('-');
+  return NOMES_MES[parseInt(mo,10)-1] + '/' + y.slice(2);
+}
+function chaveMes(d){ return d ? d.slice(0,7) : ''; }
+
+function renderContas(){
+  const el = document.getElementById('lista-contas');
+  const lista = state.expenses.filter(e => filtroAtivo === 'todas' || e.tipo === filtroAtivo);
+  if(lista.length === 0){ el.innerHTML = '<div class="empty">Nenhuma conta nessa visualização ainda.</div>'; return; }
+  el.innerHTML = lista.slice().sort((a,b)=> (a.vencimento||'').localeCompare(b.vencimento||'')).map(e=>{
+    const pct = e.valorTotal > 0 ? Math.min(100, Math.round((e.valorPago/e.valorTotal)*100)) : 0;
+    const falta = e.valorTotal - e.valorPago;
+    const prioClass = e.prioridade === 'alta' ? 'alta' : e.prioridade === 'media' ? 'media' : 'baixa';
+    const prioTexto = e.prioridade === 'alta' ? 'Alta' : e.prioridade === 'media' ? 'Média' : 'Baixa';
+    const tipoTexto = e.tipo === 'divida' ? 'Dívida total' : 'Conta do mês';
+    const dataTexto = e.tipo === 'divida' ? 'atualizada em ' + dataLabel(e.vencimento) : 'vence ' + dataLabel(e.vencimento);
+    return `<div class="row">
+      <div class="tab-${prioClass}"></div>
+      <div>
+        <div class="nome">${e.nome}<span class="tipo-badge ${e.tipo||'mensal'}">${tipoTexto}</span></div>
+        <div class="meta">${e.categoria} · ${dataTexto}</div>
+      </div>
+      <div><span class="prio-label prio-${prioClass}">${prioTexto}</span></div>
+      <div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%; background:${falta<=0?'#2E7D63':'#C69A3D'}"></div></div>
+        <div class="meta">${pct}% pago</div>
+        ${falta > 0 ? `
+        <div class="pay-add">
+          <input type="number" step="0.01" min="0" placeholder="Valor pago" id="pay-${e.id}" onkeypress="if(event.key==='Enter') adicionarPagamento('${e.id}')" />
+          <button onclick="adicionarPagamento('${e.id}')">Adicionar</button>
+        </div>` : ''}
+      </div>
+      <div class="valores">
+        <div>${fmt(e.valorPago)} / ${fmt(e.valorTotal)}</div>
+        ${falta > 0 ? `<div class="falta">falta ${fmt(falta)}</div><button class="quitar-btn" onclick="marcarComoPaga('${e.id}')">Marcar como paga</button>` : `<div class="falta" style="color:#1E5744">quitada</div>`}
+      </div>
+      <button class="del-btn" onclick="removerConta('${e.id}')" aria-label="Remover conta">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function renderReceitas(){
+  const el = document.getElementById('lista-receitas');
+  if(state.incomes.length === 0){ el.innerHTML = '<div class="empty">Nenhuma receita cadastrada ainda.</div>'; return; }
+  el.innerHTML = state.incomes.slice().sort((a,b)=> (a.mes||'').localeCompare(b.mes||'')).map(i=>`
+    <div class="income-row">
+      <div>${i.fonte}</div>
+      <div class="mono">${fmt(i.valor)}</div>
+      <div>${dataLabel(i.mes)}</div>
+      <button class="del-btn" onclick="removerReceita('${i.id}')" aria-label="Remover receita">✕</button>
+    </div>`).join('');
+}
+
+function renderCards(){
+  const totalReceita = state.incomes.reduce((s,i)=>s+i.valor,0);
+  const contasMes = state.expenses.filter(e=>e.tipo!=='divida');
+  const contasDivida = state.expenses.filter(e=>e.tipo==='divida');
+  const gastoMes = contasMes.reduce((s,e)=>s+e.valorTotal,0);
+  const totalPago = state.expenses.reduce((s,e)=>s+e.valorPago,0);
+  const totalDivida = contasDivida.reduce((s,e)=>s+(e.valorTotal-e.valorPago),0);
+  document.getElementById('c-receita').textContent = fmt(totalReceita);
+  document.getElementById('c-gasto-mes').textContent = fmt(gastoMes);
+  document.getElementById('c-pago').textContent = fmt(totalPago);
+  document.getElementById('c-divida').textContent = fmt(totalDivida);
+}
+
+function renderCharts(){
+  const totalReceita = state.incomes.reduce((s,i)=>s+i.valor,0);
+  const gastoMes = state.expenses.filter(e=>e.tipo!=='divida').reduce((s,e)=>s+e.valorTotal,0);
+
+  if(chartReceitaGasto) chartReceitaGasto.destroy();
+  chartReceitaGasto = new Chart(document.getElementById('chartReceitaGasto'), {
+    type:'doughnut',
+    data:{
+      labels:['Receita', 'Gasto do mês'],
+      datasets:[{ data:[totalReceita, gastoMes],
+        backgroundColor:['#2E7D63','#C9573F'], borderColor:'#F3EFE4', borderWidth:2 }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:'bottom', labels:{ color:'#1B2018', font:{ size:11.5 } } } } }
+  });
+
+  const porPrioridade = { alta:0, media:0, baixa:0 };
+  state.expenses.forEach(e=>{ porPrioridade[e.prioridade] += (e.valorTotal - e.valorPago); });
+
+  if(chartPrioridade) chartPrioridade.destroy();
+  chartPrioridade = new Chart(document.getElementById('chartPrioridade'), {
+    type:'doughnut',
+    data:{
+      labels:['Alta prioridade','Média prioridade','Baixa prioridade'],
+      datasets:[{ data:[porPrioridade.alta, porPrioridade.media, porPrioridade.baixa],
+        backgroundColor:['#C9573F','#C69A3D','#2E7D63'], borderColor:'#F3EFE4', borderWidth:2 }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:'bottom', labels:{ color:'#1B2018', font:{ size:11.5 } } } } }
+  });
+
+  const meses = Array.from(new Set([
+    ...state.expenses.filter(e=>e.tipo!=='divida').map(e=>chaveMes(e.vencimento)),
+    ...state.incomes.map(i=>chaveMes(i.mes))
+  ].filter(Boolean))).sort();
+  const receitaPorMes = meses.map(m => state.incomes.filter(i=>chaveMes(i.mes)===m).reduce((s,i)=>s+i.valor,0));
+  const gastoPorMes = meses.map(m => state.expenses.filter(e=>e.tipo!=='divida' && chaveMes(e.vencimento)===m).reduce((s,e)=>s+e.valorTotal,0));
+  const pagoPorMes = meses.map(m => state.expenses.filter(e=>e.tipo!=='divida' && chaveMes(e.vencimento)===m).reduce((s,e)=>s+e.valorPago,0));
+
+  if(chartMensal) chartMensal.destroy();
+  chartMensal = new Chart(document.getElementById('chartMensal'), {
+    type:'bar',
+    data:{
+      labels: meses.map(mesLabel),
+      datasets:[
+        { label:'Receita', data: receitaPorMes, backgroundColor:'#2E7D63' },
+        { label:'Gasto total', data: gastoPorMes, backgroundColor:'#C9573F' },
+        { label:'Pago', data: pagoPorMes, backgroundColor:'#C69A3D' }
+      ]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      scales:{ y:{ ticks:{ color:'#1B2018', callback:(v)=>'R$'+v } }, x:{ ticks:{ color:'#1B2018' } } },
+      plugins:{ legend:{ position:'bottom', labels:{ color:'#1B2018', font:{ size:11.5 } } } } }
+  });
+}
+
+function render(){ renderCards(); renderContas(); renderReceitas(); renderCharts(); }
+
+loadState();
+</script>
+</body>
+</html>
